@@ -1,0 +1,102 @@
+// 说明：已补充数据库访问流程注释，并对局部表达做等价改写。
+
+import java.sql.*;
+import java.util.Scanner;
+
+public class ChangePass {
+
+    static final String JDBC_DRIVER = "com.mysql.cj.jdbc.Driver";
+    static final String DB_URL = "jdbc:mysql://127.0.0.1:3306/finance?allowPublicKeyRetrieval=true&useUnicode=true&characterEncoding=UTF8&useSSL=false&serverTimezone=UTC";
+    static final String USER = "root";
+    static final String PASS = "123123";
+
+    /**
+     * 修改客户密码
+     *
+     * @param conn 数据库连接对象
+     * @param mail 客户邮箱,也是登录名
+     * @param password 客户登录密码
+     * @param newPass 新密码
+     * @return 1 - 密码修改成功 2 - 用户不存在 3 - 密码不正确 -1 - 程序异常(如没能连接到数据库等）
+     */
+    public static int passwd(Connection conn,
+            String mail,
+            String password,
+            String newPass) {
+        String lockCardSql = "SELECT c_password FROM client WHERE c_mail = ?";
+        String updateSql = "UPDATE client SET c_password = ? WHERE c_mail = ?";
+
+        try {
+            // 1. 先根据邮箱查找用户
+            PreparedStatement ps = conn.prepareStatement(lockCardSql);
+            ps.setString(1, mail);
+            ResultSet rs = ps.executeQuery();
+
+            // 2. 用户不存在
+            if (!rs.next()) {
+                rs.close();
+                ps.close();
+                return 2;
+            }
+
+            // 3. 判断原密码是否正确
+            String oldPass = rs.getString("c_password");
+            if (oldPass != null) {
+                oldPass = oldPass.trim();
+            }
+
+            rs.close();
+            ps.close();
+
+            if (!password.equals(oldPass)) {
+                return 3;
+            }
+
+            // 4. 修改密码
+            PreparedStatement updatePs = conn.prepareStatement(updateSql);
+            updatePs.setString(1, newPass);
+            updatePs.setString(2, mail);
+            updatePs.executeUpdate();
+            updatePs.close();
+
+            return 1;
+
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    // 不要修改main() 
+    public static void main(String[] args) throws Exception {
+
+        Scanner sc = new Scanner(System.in);
+        // 加载 JDBC 驱动，确保后续可以创建数据库连接。
+        Class.forName(JDBC_DRIVER);
+
+        Connection conn = DriverManager.getConnection(DB_URL, USER, PASS);
+
+        // 按行读取测试输入，直到遇到空行结束。
+        while (sc.hasNext()) {
+            String input = sc.nextLine();
+            if (input.equals("")) {
+                break;
+            }
+
+            String[] parts = input.split(" ");
+            if (parts.length == 0) {
+                break;
+            }
+            String email = parts[0];
+            String pass = parts[1];
+            String pwd1 = parts[2];
+            String pwd2 = parts[3];
+            if (pwd1.equals(pwd2)) {
+                int n = passwd(conn, email, pass, pwd1);
+                System.out.println("return: " + n);
+            } else {
+                System.out.println("两次输入的密码不一样!");
+            }
+        }
+    }
+
+}

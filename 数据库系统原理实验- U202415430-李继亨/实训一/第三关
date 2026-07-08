@@ -1,0 +1,28 @@
+-- 说明：已为关键 SQL 步骤补充注释，并保留与原答案等价的实现。
+# 请在以下空白处填写完成任务的语句，空白行可通过回车换行添加。
+# 你也可以在命令行窗口完成任务，不过，在命令行键入的语句不会被保存。
+-- 创建本关要求使用的数据库
+create database MyDb;
+
+-- 切换到目标数据库继续建表或查询
+use MyDb;
+
+-- 定义数据表结构及约束
+create table
+    dept (deptNo INTEGER primary key, deptName varchar(32));
+
+-- 定义数据表结构及约束
+create table
+    staff (
+        staffNo INTEGER primary key,
+        staffName varchar(32),
+        gender char(1),
+        dob date,
+        salary numeric(8, 2),
+        deptNo INTEGER,
+        constraint FK_staff_deptNo foreign key (deptNo) references dept (deptNo)
+    )
+
+
+
+# 结束 

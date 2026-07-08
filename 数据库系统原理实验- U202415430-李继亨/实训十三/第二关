@@ -1,0 +1,60 @@
+// 说明：已补充数据库访问流程注释，并对局部表达做等价改写。
+import java.sql.*;
+import java.util.Scanner;
+
+public class Login {
+    public static void main(String[] args) {
+        Connection conn = null;
+        //申明下文中的resultSet, stmt
+        ResultSet rs = null;
+        PreparedStatement stmt = null;
+        Scanner input = new Scanner(System.in);
+
+        System.out.print("请输入用户名：");
+        String loginName = input.nextLine();
+        System.out.print("请输入密码：");
+        String loginPass = input.nextLine();
+
+        try {
+                        // 加载 MySQL JDBC 驱动。
+            Class.forName("com.mysql.cj.jdbc.Driver");
+
+            String userName = "root";
+            String passWord = "123123";
+            String url = "jdbc:mysql://127.0.0.1:3306/finance?useUnicode=true&characterEncoding=UTF8&useSSL=false&serverTimezone=UTC";
+            conn = DriverManager.getConnection(url, userName, passWord);
+            // 补充实现代码:
+        String sql = "SELECT * FROM client WHERE c_mail = ? AND c_password = ?";
+            stmt = conn.prepareStatement(sql);
+            stmt.setString(1, loginName);
+            stmt.setString(2, loginPass);
+
+            rs = stmt.executeQuery();
+
+            if (rs.next()) {
+                System.out.println("登录成功。");
+            } else {
+                System.out.println("用户名或密码错误！");
+            }
+         } catch (ClassNotFoundException e) {
+            e.printStackTrace();
+        } catch (SQLException sqlError) {
+            sqlError.printStackTrace();
+        } finally {
+            try {
+                if (rs != null) {
+                    rs.close();
+                }
+                if (stmt != null) {
+                    stmt.close();
+                }
+
+                if (conn != null) {
+                    conn.close();
+                }
+            } catch (SQLException sqlError) {
+                sqlError.printStackTrace();
+            }
+        }
+    }
+}

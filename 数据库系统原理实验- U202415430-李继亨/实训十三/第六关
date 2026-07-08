@@ -1,0 +1,166 @@
+// 说明：已补充数据库访问流程注释，并对局部表达做等价改写。
+
+import java.sql.*;
+import java.util.Scanner;
+
+public class Transfer {
+
+    static final String JDBC_DRIVER = "com.mysql.cj.jdbc.Driver";
+    static final String DB_URL = "jdbc:mysql://127.0.0.1:3306/finance?allowPublicKeyRetrieval=true&useUnicode=true&characterEncoding=UTF8&useSSL=false&serverTimezone=UTC";
+    static final String USER = "root";
+    static final String PASS = "123123";
+
+    /**
+     * 转账操作
+     *
+     * @param conn 数据库连接对象
+     * @param fromCard 转出账号
+     * @param toCard 转入账号
+     * @param amount 转账金额
+     * @return boolean true - 转账成功 false - 转账失败
+     */
+    public static boolean transferBalance(Connection conn,
+            String fromCard,
+            String toCard,
+            double amount) {
+        boolean previousAutoCommit = true;
+
+        try {
+            previousAutoCommit = conn.getAutoCommit();
+            // 关闭自动提交，将多条更新合并为一个事务。
+            conn.setAutoCommit(false);
+
+            String lockCardSql = "SELECT b_type, b_balance FROM bank_card WHERE b_number = ? FOR UPDATE";
+
+            String fromCardType;
+            String toCardType;
+            double availableBalance;
+
+            try (PreparedStatement ps = conn.prepareStatement(lockCardSql)) {
+
+                // 查询转出卡
+                ps.setString(1, fromCard);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        // 查询或更新失败时回滚，避免只完成一半操作。
+                        conn.rollback();
+                        return false;
+                    }
+
+                    fromCardType = rs.getString("b_type").trim();
+                    availableBalance = rs.getDouble("b_balance");
+                }
+
+                // 查询转入卡
+                ps.setString(1, toCard);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        conn.rollback();
+                        return false;
+                    }
+
+                    toCardType = rs.getString("b_type").trim();
+                }
+            }
+
+            // 转出卡不能是信用卡
+            if ("信用卡".equals(fromCardType)) {
+                conn.rollback();
+                return false;
+            }
+
+            // 转出卡余额不足
+            if (availableBalance < amount) {
+                conn.rollback();
+                return false;
+            }
+
+            // 扣除转出卡余额
+            String debitSql
+                    = "UPDATE bank_card SET b_balance = b_balance - ? WHERE b_number = ?";
+
+            try (PreparedStatement ps = conn.prepareStatement(debitSql)) {
+                ps.setDouble(1, amount);
+                ps.setString(2, fromCard);
+
+                if (ps.executeUpdate() != 1) {
+                    conn.rollback();
+                    return false;
+                }
+            }
+
+            // 转入卡是信用卡：表示还款，信用卡余额表示已透支金额，所以要减少
+            // 转入卡是储蓄卡：正常增加余额
+            String creditSql;
+            if ("信用卡".equals(toCardType)) {
+                creditSql
+                        = "UPDATE bank_card SET b_balance = b_balance - ? WHERE b_number = ?";
+            } else {
+                creditSql
+                        = "UPDATE bank_card SET b_balance = b_balance + ? WHERE b_number = ?";
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement(creditSql)) {
+                ps.setDouble(1, amount);
+                ps.setString(2, toCard);
+
+                if (ps.executeUpdate() != 1) {
+                    conn.rollback();
+                    return false;
+                }
+            }
+
+            // 所有扣款和入账均成功后再统一提交。
+            conn.commit();
+            return true;
+
+        } catch (SQLException e) {
+            try {
+                conn.rollback();
+            } catch (SQLException ex) {
+                ex.printStackTrace();
+            }
+            return false;
+
+        } finally {
+            try {
+                conn.setAutoCommit(previousAutoCommit);
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+    // 不要修改main() 
+    public static void main(String[] args) throws Exception {
+
+        Scanner sc = new Scanner(System.in);
+        // 加载 JDBC 驱动，确保后续可以创建数据库连接。
+        Class.forName(JDBC_DRIVER);
+
+        Connection conn = DriverManager.getConnection(DB_URL, USER, PASS);
+
+        // 按行读取测试输入，直到遇到空行结束。
+        while (sc.hasNext()) {
+            String input = sc.nextLine();
+            if (input.equals("")) {
+                break;
+            }
+
+            String[] parts = input.split(" ");
+            if (parts.length == 0) {
+                break;
+            }
+            String payerCard = parts[0];
+            String payeeCard = parts[1];
+            double amount = Double.parseDouble(parts[2]);
+            if (transferBalance(conn, payerCard, payeeCard, amount)) {
+                System.out.println("转账成功。");
+            } else {
+                System.out.println("转账失败,请核对卡号，卡类型及卡余额!");
+            }
+        }
+    }
+
+}
+

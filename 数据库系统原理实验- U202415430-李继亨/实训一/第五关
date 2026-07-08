@@ -1,0 +1,20 @@
+-- 说明：已为关键 SQL 步骤补充注释，并保留与原答案等价的实现。
+# 请在以下空白处填写完成任务的语句，空白行可通过回车换行添加。
+# 你也可以在命令行窗口完成任务，不过，在命令行键入的语句不会被保存。
+
+-- 创建本关要求使用的数据库
+create database MyDb;
+
+-- 切换到目标数据库继续建表或查询
+use MyDb;
+
+-- 定义数据表结构及约束
+create table
+    hr (
+        id char(10) primary key,
+        name varchar(32) not null,
+        mz char(16) default '汉族'
+    );
+
+
+# 结束 

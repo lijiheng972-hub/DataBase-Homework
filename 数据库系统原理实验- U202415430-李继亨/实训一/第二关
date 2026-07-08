@@ -1,0 +1,19 @@
+-- 说明：已为关键 SQL 步骤补充注释，并保留与原答案等价的实现。
+# 请在以下适当的空白处填写SQL语句，完成任务书的要求。空白行可通过回车换行添加。 
+-- 创建本关要求使用的数据库
+create database TestDb;
+-- 切换到目标数据库继续建表或查询
+use TestDb;
+-- 定义数据表结构及约束
+create table t_emp(
+    id INTEGER primary key,
+    name varchar(32),
+    deptId INTEGER,
+    salary float
+);
+
+
+
+
+
+/* *********** 结束 ************* */

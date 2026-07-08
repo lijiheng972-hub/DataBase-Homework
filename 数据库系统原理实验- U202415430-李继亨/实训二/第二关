@@ -1,0 +1,9 @@
+-- 说明：已为关键 SQL 步骤补充注释，并保留与原答案等价的实现。
+-- 切换到目标数据库继续建表或查询
+use MyDb;
+
+#请在以下空白处添加适当的SQL代码，实现编程要求
+#语句1：删除表orderDetail中的列orderDate
+alter table orderDetail drop column orderDate;
+#语句2：添加列unitPrice
+alter table orderDetail add column unitPrice numeric(10,2);

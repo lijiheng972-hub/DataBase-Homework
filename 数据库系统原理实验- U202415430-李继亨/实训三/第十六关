@@ -1,0 +1,34 @@
+-- 说明：已为关键 SQL 步骤补充注释，并保留与原答案等价的实现。
+-- 已知从武汉没有直达“大理”站的铁路旅客列车，请查询中转方案，要求给出：出发车次，出发车站，出发时间，中转站，中转站到达时间，中转车次，中转出发时间，目的站，到达目的站时间：
+-- （train1, start, depart, transfer, arrival1, train2, restart_station, re_depart, dest, arrival)
+-- 依出发车次和换乘车次排序。
+-- 请用一条SQL语句实现该查询：
+-- 查询并返回题目要求的字段
+select
+    w.train_no as train1,
+    w.station_name as start,
+    w.departure_time as depart,
+    t1.station_name as transfer,
+    t1.arrival_time as arrival1,
+    t2.train_no as train2,
+    t2.station_name as restart_station,
+    t2.departure_time as re_depart,
+    d.station_name as dest,
+    d.arrival_time as arrival
+from
+    timetable w
+    join timetable t1 on w.train_no = t1.train_no//同一车次从武汉到达中转
+    join timetable t2 on t1.station_name = t2.station_name//同一车站中转
+    join timetable d on t2.train_no = d.train_no
+where
+    w.station_name = '武汉'
+    and d.station_name = '大理'
+    and w.stop_seq < t1.stop_seq//方向
+    and t2.stop_seq < d.stop_seq//方向
+    and t1.train_no != t2.train_no//强制中转
+    and t1.day = t2.day//不隔夜
+    and t2.departure_time > t1.arrival_time//时序
+order by
+    train1,
+    train2;//同一出发车次下 按照中转车次升序
+/*  end  of  your code  */

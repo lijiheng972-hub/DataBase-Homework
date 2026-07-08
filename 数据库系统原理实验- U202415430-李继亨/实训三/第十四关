@@ -1,0 +1,39 @@
+-- 说明：已为关键 SQL 步骤补充注释，并保留与原答案等价的实现。
+-- 查询里程第3高的车次信息。如果有并列第3,则依车次排序。
+-- 请用一条SQL语句实现该查询：
+-- 查询并返回题目要求的字段
+select
+    train_no,
+    start,
+    dest,
+    depart,
+    arrival,
+    day,
+    mileage
+from
+    route
+where
+    mileage in (
+        -- 查询并返回题目要求的字段
+        select
+            mileage
+        from
+            (
+                -- 查询并返回题目要求的字段
+                select
+                    mileage,
+                    dense_rank() over (
+                        order by
+                            mileage desc
+                    ) as rk
+                from
+                    route
+                group by
+                    mileage
+            ) as t
+        where
+            rk = 3
+    )
+order by
+    train_no;
+/*  end  of  your code  */ 

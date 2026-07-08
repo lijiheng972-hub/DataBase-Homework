@@ -1,0 +1,16 @@
+-- 说明：已为关键 SQL 步骤补充注释，并保留与原答案等价的实现。
+-- 切换到目标数据库继续建表或查询
+use finance1;
+
+-- 按条件更新目标记录
+update property
+set
+    pro_id_card = (
+        -- 查询并返回题目要求的字段
+        select
+            c_id_card
+        from
+            client
+        where
+            c_id = pro_c_id
+    );

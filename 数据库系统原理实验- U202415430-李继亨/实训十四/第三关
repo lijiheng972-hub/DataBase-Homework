@@ -1,0 +1,240 @@
+// 说明：已补充核心逻辑注释，并对局部变量命名做等价调整。
+#include "buffer_pool_manager.h"
+
+/**
+ * @brief 从 free_list_ 或 replacer_ 中找到一个可用 frame。
+ * @note 调用该函数前，外层 public 函数已经持有 latch_。
+ */
+bool BufferPoolManager::FindVictimPage(frame_id_t *frame_id)
+{
+    if (!free_list_.empty())
+    {
+        *frame_id = free_list_.front();
+        free_list_.pop_front();
+        return true;
+    }
+    return replacer_->Victim(frame_id);
+}
+
+/**
+ * @brief 将 frame 中原页面必要时写回磁盘，然后把该 frame 更新为 new_page_id 对应的新页面。
+ * @note 只维护页表和 Page 元数据；读盘、pin_count=1 等由调用者完成。
+ */
+void BufferPoolManager::UpdatePage(Page *page, PageId new_page_id, frame_id_t new_frame_id)
+{
+    // 1. 如果该 frame 原本存放有效页面，先处理旧页面。
+    if (page->id_.page_id != INVALID_PAGE_ID)
+    {
+        PageId old_page_id = page->id_;
+
+        if (page->is_dirty_)
+        {
+            disk_manager_->write_page(old_page_id.fd, old_page_id.page_id, page->data_, PAGE_SIZE);
+            page->is_dirty_ = false;
+        }
+
+        page_table_.erase(old_page_id);
+    }
+
+    // 2. 清空数据区并更新元数据。
+    page->ResetMemory();
+    page->id_ = new_page_id;
+    page->pin_count_ = 0;
+    page->is_dirty_ = false;
+
+    // 3. 建立新页面到 frame 的映射。
+    if (new_page_id.page_id != INVALID_PAGE_ID)
+    {
+        page_table_[new_page_id] = new_frame_id;
+    }
+}
+
+/**
+ * Fetch the requested page from the buffer pool.
+ */
+Page *BufferPoolManager::FetchPage(PageId page_id)
+{
+    std::scoped_lock lock{latch_};
+
+    // 1. 目标页已经在缓冲池中：增加 pin_count，并从 replacer 中移除。
+    auto it = page_table_.find(page_id);
+    if (it != page_table_.end())
+    {
+        frame_id_t fid = it->second;
+        Page *page = &pages_[fid];
+        page->pin_count_++;
+        replacer_->Pin(fid);
+        return page;
+    }
+
+    // 2. 目标页不在缓冲池中：寻找可用 frame。
+    frame_id_t fid = INVALID_FRAME_ID;
+    if (!FindVictimPage(&fid))
+    {
+        return nullptr;
+    }
+
+    // 3. 替换该 frame 中的旧页面，并从磁盘读入目标页。
+    Page *page = &pages_[fid];
+    UpdatePage(page, page_id, fid);
+    disk_manager_->read_page(page_id.fd, page_id.page_id, page->data_, PAGE_SIZE);
+
+    // 4. 新读入的页面正在被使用，需要固定。
+    page->pin_count_ = 1;
+    page->is_dirty_ = false;
+    replacer_->Pin(fid);
+
+    return page;
+}
+
+/**
+ * Unpin the target page from the buffer pool.
+ */
+bool BufferPoolManager::UnpinPage(PageId page_id, bool is_dirty)
+{
+    std::scoped_lock lock{latch_};
+
+    auto it = page_table_.find(page_id);
+    if (it == page_table_.end())
+    {
+        return false;
+    }
+
+    frame_id_t fid = it->second;
+    Page *page = &pages_[fid];
+
+    if (page->pin_count_ <= 0)
+    {
+        return false;
+    }
+
+    if (is_dirty)
+    {
+        page->is_dirty_ = true;
+    }
+
+    page->pin_count_--;
+    if (page->pin_count_ == 0)
+    {
+        replacer_->Unpin(fid);
+    }
+
+    return true;
+}
+
+/**
+ * Flushes the target page to disk.
+ */
+bool BufferPoolManager::FlushPage(PageId page_id)
+{
+    std::scoped_lock lock{latch_};
+
+    auto it = page_table_.find(page_id);
+    if (it == page_table_.end())
+    {
+        return false;
+    }
+
+    frame_id_t fid = it->second;
+    Page *page = &pages_[fid];
+
+    disk_manager_->write_page(page_id.fd, page_id.page_id, page->data_, PAGE_SIZE);
+    page->is_dirty_ = false;
+
+    return true;
+}
+
+/**
+ * Creates a new page in the buffer pool.
+ */
+Page *BufferPoolManager::NewPage(PageId *page_id)
+{
+    std::scoped_lock lock{latch_};
+
+    // 1. 如果所有 frame 都被 pin，无法创建新页。
+    frame_id_t fid = INVALID_FRAME_ID;
+    if (!FindVictimPage(&fid))
+    {
+        return nullptr;
+    }
+
+    // 2. 由 DiskManager 分配新页面号。page_id->fd 应由调用者提前设置。
+    page_id->page_id = disk_manager_->AllocatePage(page_id->fd);
+
+    // 3. 用该 frame 承载新页面；若旧页面为脏页，UpdatePage 会先写回。
+    Page *page = &pages_[fid];
+    UpdatePage(page, *page_id, fid);
+
+    // 4. 新页面刚创建后应为空页，并处于 pinned 状态。
+    page->pin_count_ = 1;
+    page->is_dirty_ = false;
+    replacer_->Pin(fid);
+
+    return page;
+}
+
+/**
+ * Deletes a page from the buffer pool.
+ */
+bool BufferPoolManager::DeletePage(PageId page_id)
+{
+    std::scoped_lock lock{latch_};
+
+    auto it = page_table_.find(page_id);
+
+    // 1. 如果该页不在缓冲池中，只需要通知 DiskManager 释放磁盘页即可。
+    if (it == page_table_.end())
+    {
+        disk_manager_->DeallocatePage(page_id.page_id);
+        return true;
+    }
+
+    frame_id_t fid = it->second;
+    Page *page = &pages_[fid];
+
+    // 2. 被使用中的页面不能删除。
+    if (page->pin_count_ > 0)
+    {
+        return false;
+    }
+
+    // 3. 如果当前实现要求删除前保留脏页内容，则先写回；随后释放磁盘页。
+    if (page->is_dirty_)
+    {
+        disk_manager_->write_page(page_id.fd, page_id.page_id, page->data_, PAGE_SIZE);
+        page->is_dirty_ = false;
+    }
+
+    // 4. 从 replacer 和页表移除，重置 frame，并归还到 free_list_。
+    replacer_->Pin(fid);
+    page_table_.erase(it);
+
+    page->ResetMemory();
+    page->id_.page_id = INVALID_PAGE_ID;
+    page->id_.fd = -1;
+    page->pin_count_ = 0;
+    page->is_dirty_ = false;
+
+    free_list_.push_back(fid);
+    disk_manager_->DeallocatePage(page_id.page_id);
+
+    return true;
+}
+
+/**
+ * Flushes all the pages in the buffer pool to disk.
+ */
+void BufferPoolManager::FlushAllPages(int fd)
+{
+    std::scoped_lock lock{latch_};
+
+    for (size_t i = 0; i < pool_size_; i++)
+    {
+        Page *page = &pages_[i];
+        if (page->id_.page_id != INVALID_PAGE_ID && page->id_.fd == fd)
+        {
+            disk_manager_->write_page(page->id_.fd, page->id_.page_id, page->data_, PAGE_SIZE);
+            page->is_dirty_ = false;
+        }
+    }
+}

@@ -1,0 +1,35 @@
+-- 说明：已为关键 SQL 步骤补充注释，并保留与原答案等价的实现。
+-- 查询乘坐过27号旅客所乘坐过的所有车次的旅客信息：旅客编号，身份证号，姓名， 性别， 出生日期。依编号排序。
+-- 请用一条SQL语句实现该查询：
+-- 查询并返回题目要求的字段
+select
+    p.pid,
+    p.card_no,
+    p.pname,
+    p.gender,
+    p.dob
+from
+    passenger p
+where
+    not exists (
+        -- 查询并返回题目要求的字段
+        select
+            train_no
+        from
+            ride_record r1
+        where
+            r1.pid = 27
+            and not exists (
+                -- 查询并返回题目要求的字段
+                select
+                    *
+                from
+                    ride_record r2
+                where
+                    r2.pid = p.pid
+                    and r2.train_no = r1.train_no
+            )
+    )
+order by
+    p.pid;
+/*  end  of  your code  */

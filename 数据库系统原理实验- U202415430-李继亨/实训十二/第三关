@@ -1,0 +1,119 @@
+-- 说明：已为关键 SQL 步骤补充注释，并保留与原答案等价的实现。
+ # 请将利用MySQL Workbench软件的Modeling工具，经forward engineering 导出的创建schema的SQL语句完整粘到此处：
+-- MySQL Workbench Forward Engineering
+-- Source model: rbac.mwb
+
+set @old_unique_checks=@@unique_checks, unique_checks=0;
+set @old_foreign_key_checks=@@foreign_key_checks, foreign_key_checks=0;
+set @old_sql_mode=@@sql_mode, sql_mode='only_full_group_by,strict_trans_tables,no_zero_in_date,no_zero_date,error_for_division_by_zero,no_engine_substitution';
+
+-- -----------------------------------------------------
+-- schema `rbac`
+-- -----------------------------------------------------
+-- 创建本关要求使用的模式
+create schema if not exists `rbac` default character set utf8;
+-- 切换到目标数据库继续建表或查询
+use `rbac`;
+
+-- -----------------------------------------------------
+-- table `rbac`.`apmodule`
+-- -----------------------------------------------------
+-- 定义数据表结构及约束
+create table if not exists `rbac`.`apmodule` (
+  `ModNo` bigint not null comment '模块编号',
+  `ModID` char(10) null default null comment '系统或模块的代码',
+  `ModName` char(20) null default null comment '系统或模块的名称',
+  primary key (`ModNo`)
+)
+engine = InnoDB
+default character set = utf8mb4
+collate = utf8mb4_0900_ai_ci
+comment = '功能模块登记表';
+
+-- -----------------------------------------------------
+-- table `rbac`.`aprole`
+-- -----------------------------------------------------
+-- 定义数据表结构及约束
+create table if not exists `rbac`.`aprole` (
+  `RoleNo` INTEGER not null comment '角色编号',
+  `RoleName` char(20) not null comment '角色名',
+  `Comment` varchar(50) null default null comment '角色描述',
+  `Status` smallint null default null comment '角色状态',
+  primary key (`RoleNo`)
+)
+engine = InnoDB
+default character set = utf8mb4
+collate = utf8mb4_0900_ai_ci
+comment = '角色表';
+
+-- -----------------------------------------------------
+-- table `rbac`.`apuser`
+-- -----------------------------------------------------
+-- 定义数据表结构及约束
+create table if not exists `rbac`.`apuser` (
+  `UserID` char(8) not null comment '用户工号',
+  `UserName` char(8) null default null comment '用户姓名',
+  `Comment` varchar(50) null default null comment '用户描述',
+  `PassWord` char(32) null default null comment '口令',
+  `Status` smallint null default null comment '状态',
+  primary key (`UserID`),
+  unique index `ind_username` (`UserName` asc) visible
+)
+engine = InnoDB
+default character set = utf8mb4
+collate = utf8mb4_0900_ai_ci
+comment = '用户表';
+
+-- -----------------------------------------------------
+-- table `rbac`.`apright`
+-- -----------------------------------------------------
+-- 定义数据表结构及约束
+create table if not exists `rbac`.`apright` (
+  `RoleNo` INTEGER not null comment '角色编号',
+  `ModNo` bigint not null comment '模块编号',
+  primary key (`RoleNo`, `ModNo`),
+  index `FK_apRight_apModule` (`ModNo` asc) visible,
+  constraint `FK_apRight_apModule`
+    foreign key (`ModNo`)
+    references `rbac`.`apmodule` (`ModNo`)
+    on delete no action
+    on update no action,
+  constraint `FK_apRight_apRole`
+    foreign key (`RoleNo`)
+    references `rbac`.`aprole` (`RoleNo`)
+    on delete no action
+    on update no action
+)
+engine = InnoDB
+default character set = utf8mb4
+collate = utf8mb4_0900_ai_ci
+comment = '角色权限表';
+
+-- -----------------------------------------------------
+-- table `rbac`.`apgroup`
+-- -----------------------------------------------------
+-- 定义数据表结构及约束
+create table if not exists `rbac`.`apgroup` (
+  `UserID` char(8) not null comment '用户编号',
+  `RoleNo` INTEGER not null comment '角色编号',
+  primary key (`UserID`, `RoleNo`),
+  index `FK_apGroup_apRole` (`RoleNo` asc) visible,
+  constraint `FK_apGroup_apRole`
+    foreign key (`RoleNo`)
+    references `rbac`.`aprole` (`RoleNo`)
+    on delete no action
+    on update no action,
+  constraint `FK_apGroup_apUser`
+    foreign key (`UserID`)
+    references `rbac`.`apuser` (`UserID`)
+    on delete no action
+    on update no action
+)
+engine = InnoDB
+default character set = utf8mb4
+collate = utf8mb4_0900_ai_ci
+comment = '角色分配表';
+
+set sql_mode=@old_sql_mode;
+set foreign_key_checks=@old_foreign_key_checks;
+set unique_checks=@old_unique_checks;

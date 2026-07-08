@@ -1,0 +1,14 @@
+-- 说明：已为关键 SQL 步骤补充注释，并保留与原答案等价的实现。
+-- 查询泉州的车站，列出车站编号、站名，依编号排序。
+-- 请用一条SQL语句实现该查询：
+-- 查询并返回题目要求的字段
+select
+    sid,
+    sname
+from
+    station
+where
+    city = '泉州'
+order by
+    sid;
+/*  end  of  your code  */

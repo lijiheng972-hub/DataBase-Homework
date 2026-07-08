@@ -1,0 +1,41 @@
+-- 说明：已为关键 SQL 步骤补充注释，并保留与原答案等价的实现。
+-- 查询前一查询结果中，排在最后的那趟列车经停各站的时刻表(从始发站起，到终到站止),列出：站序，站名，到站时间，离站时间。依站序排序。。
+-- 请用一条SQL语句实现该查询：
+-- 查询并返回题目要求的字段
+select
+    stop_seq,
+    station_name,
+    arrival_time,
+    departure_time
+from
+    timetable
+where
+    train_no = (
+        -- 查询并返回题目要求的字段
+        select
+            train_no
+        from
+            route
+        where
+            train_no in (
+                -- 查询并返回题目要求的字段
+                select
+                    t1.train_no
+                from
+                    timetable t1
+                    join timetable t2 on t1.train_no = t2.train_no
+                    join station s1 on t1.station_name = s1.sname
+                    join station s2 on t2.station_name = s2.sname
+                where
+                    s1.city = '武汉'
+                    and s2.city = '厦门'
+                    and t1.stop_seq < t2.stop_seq
+            )
+        order by
+            train_no desc
+        limit
+            1
+    )
+order by
+    stop_seq;
+/*  end  of  your code  */

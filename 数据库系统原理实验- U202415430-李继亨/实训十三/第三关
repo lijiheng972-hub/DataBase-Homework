@@ -1,0 +1,80 @@
+// 说明：已补充数据库访问流程注释，并对局部表达做等价改写。
+
+import java.sql.*;
+import java.util.Scanner;
+
+public class AddClient {
+
+    static final String JDBC_DRIVER = "com.mysql.cj.jdbc.Driver";
+    static final String DB_URL = "jdbc:mysql://127.0.0.1:3306/finance?allowPublicKeyRetrieval=true&useUnicode=true&characterEncoding=UTF8&useSSL=false&serverTimezone=UTC";
+    static final String USER = "root";
+    static final String PASS = "123123";
+
+    /**
+     * 向Client表中插入数据
+     *
+     * @param conn 数据库连接对象
+     * @param c_id 客户编号
+     * @param c_name 客户名称
+     * @param c_mail 客户邮箱
+     * @param c_id_card 客户身份证
+     * @param c_phone 客户手机号
+     * @param c_password 客户登录密码
+     */
+    public static int insertClient(Connection conn,
+            int c_id, String c_name, String c_mail,
+            String c_id_card, String c_phone,
+            String c_password) {
+
+        String sql = "INSERT INTO client(c_id, c_name, c_mail, c_id_card, c_phone, c_password) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+
+                // 使用预编译语句传参，避免字符串拼接带来的 SQL 注入风险。
+try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, c_id);
+            ps.setString(2, c_name);
+            ps.setString(3, c_mail);
+            ps.setString(4, c_id_card);
+            ps.setString(5, c_phone);
+            ps.setString(6, c_password);
+
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return 0;
+        }
+
+    }
+
+    // 不要修改main() 
+    public static void main(String[] args) throws Exception {
+
+        Scanner sc = new Scanner(System.in);
+        // 加载 JDBC 驱动，确保后续可以创建数据库连接。
+        Class.forName(JDBC_DRIVER);
+
+        Connection conn = DriverManager.getConnection(DB_URL, USER, PASS);
+
+        // 按行读取测试输入，直到遇到空行结束。
+        while (sc.hasNext()) {
+            String input = sc.nextLine();
+            if (input.equals("")) {
+                break;
+            }
+
+            String[] parts = input.split(" ");
+            if (parts.length == 0) {
+                break;
+            }
+            int id = Integer.parseInt(parts[0]);
+            String name = parts[1];
+            String mail = parts[2];
+            String idCard = parts[3];
+            String phone = parts[4];
+            String password = parts[5];
+
+            insertClient(conn, id, name, mail, idCard, phone, password);
+        }
+    }
+
+}
